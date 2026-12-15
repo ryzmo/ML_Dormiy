@@ -10,8 +10,8 @@ Dokumen ini merangkum temuan paling menarik dari proses **EDA** dan **Data Prepr
 ## 1. Gambaran Besar Data (Executive Summary)
 
 - **Dataset Awal:** `46.229` data produk ritel dengan `4` kolom utama (`ImgId`, `title`, `description`, `categories`) yang mencakup **`21` kategori produk** *(Lokasi: **Bagian 2 — Load Dataset Mentah**, Cell 3–4)*.
-- **Output Bersih & Terstruktur:** Setelah pembersihan dan rekayasa fitur, dihasilkan [`data/retail_products_preprocessed.csv`](file:///c:/Users/farha/OneDrive/Documents/A-PPTI23/CAWU4/ML/ASSIGNMENT/smart_inventory_system/data/retail_products_preprocessed.csv) berdimensi **`46.228 baris × 21 kolom`** *(Lokasi: **Bagian 3 — Ekspor Dataset**, Cell 27–28)*.
-- **Katalog Operasional Sistem:** Disaring secara seimbang menjadi **`2.100` barang inventaris** (`100` barang per kategori × `21` kategori) di [`data/processed/inventory_catalog.csv`](file:///c:/Users/farha/OneDrive/Documents/A-PPTI23/CAWU4/ML/ASSIGNMENT/smart_inventory_system/data/processed/inventory_catalog.csv) lengkap dengan stok, kondisi, foto, dan lokasi rak.
+- **Output Jalur Teks (SBERT):** Setelah pembersihan teks & rekayasa fitur, dihasilkan [`data/retail_products_preprocessed.csv`](file:///c:/Users/farha/OneDrive/Documents/A-PPTI23/CAWU4/ML/ASSIGNMENT/smart_inventory_system/data/retail_products_preprocessed.csv) berdimensi **`46.228 baris × 21 kolom`** *(Bagian 3, Cell 27–28)*, lalu disampling seimbang menjadi **`2.100` barang inventaris** (`100` barang × `21` kategori) di [`data/processed/inventory_catalog.csv`](file:///c:/Users/farha/OneDrive/Documents/A-PPTI23/CAWU4/ML/ASSIGNMENT/smart_inventory_system/data/processed/inventory_catalog.csv).
+- **Output Jalur Gambar/Multimodal (CLIP + SVM 512 — `feat/preprocessing-svm`):** Dari `46.229` data mentah, disaring yang memiliki foto `.jpg` valid menjadi **`42.000` produk bergambar (`90,85%`)** di `17` kategori bersih; **`3.400`** data seimbang (`200` × `17` kat) dipakai untuk *fine-tuning* CLIP Projection Head, dan **`16.442`** data bersih (setelah buang duplikat *"No Image Available"* & outlier alignment) dipakai melatih SVM Visual 512-dim (`80/10/10`: `13.153` train / `1.644` val / `1.645` test).
 
 > **Pesan Utama ke Client:**  
 > *"Kami tidak langsung memasukkan data mentah ke AI. Kami membedah pola teks, membersihkan noise HTML, dan menemukan hampir 40% deskripsi produk terlalu singkat untuk pencarian kata kunci biasa—itulah alasan utama mengapa pendekatan semantik (SBERT) dibutuhkan."*
@@ -88,7 +88,7 @@ Setelah dilakukan **diskretisasi** panjang deskripsi berdasarkan rata-rata kata 
 2. **Alasan Teknis Pemilihan AI Semantik:** *"EDA membuktikan hampir 40% barang punya deskripsi pendek (<37 kata) dan korelasi panjang judul-deskripsi hanya 0,056. Pencarian keyword biasa pasti sering meleset, sehingga penggabungan teks + Sentence-BERT adalah solusi paling tepat."*
 3. **Antisipasi Outlier:** *"Ada produk dengan deskripsi hingga 1.953 kata. Karena itu kami menaruh kategori dan nama produk di awal input agar konteks inti barang selalu terbaca dalam batas 256 token."*
 4. **Adil di Semua Kategori:** *"Dataset kami berimbang di 21 kategori (~4,76% per kategori, dan tepat 100 item/kategori di katalog operasional), sehingga sistem andal untuk semua jenis barang gudang."*
-5. **Validasi Multimodal untuk CLIP:** *"Pada audit gambar `01b`, kami menemukan 11,81% item belum punya foto fisik dan 2,75% foto masih grayscale—sehingga jalur gambar menyaring ke 1.852 foto valid, mengonversi ke RGB, serta menggabungkan 21 menjadi 17 kategori bersih agar model visual tidak bingung."*
+5. **Validasi Multimodal untuk CLIP (`42.000 → 16.442`):** *"Dari 46.229 data mentah, penyaringan foto valid menghasilkan 42.000 produk (konsisten ~88–91% pada audit lokal `01b`), lalu dibersihkan dari duplikat placeholder & outlier menjadi 16.442 data bersih untuk SVM 512-dim dan 3.400 data seimbang untuk fine-tuning CLIP di 17 kategori bersih."*
 
 ---
 
@@ -114,7 +114,11 @@ Untuk mendukung arsitektur multimodal di `noel/model-clip-svm`, dilakukan tahap 
 5. **Penyeragaman `21 → 17` Kategori Bersih (`clean_category`) & Dampak Akurasi:** *📍 Bagian 6–7 (Cell 15–19)*
    - Kategori tumpang tindih digabung: `Baby + Baby Products` → `Baby Products` (`176` foto), `All Beauty + Beauty + Health & Personal Care` → `Beauty & Personal Care` (`263` foto), `All Electronics + Electronics` → `Electronics & Gadgets` (`179` foto), dan `Appliances` → `Home Appliances` (`88` foto).
    - **Hasil Uji:** Akurasi 5-Fold CV langsung naik **`+5,13%`** (dari **`57,83%`** → **`62,96%`**) hanya dari pembersihan label, sebelum masuk ke tahap fitur visual CLIP.
-   - Output akhir tersimpan ke [`data/processed/multimodal_catalog_clean.csv`](file:///c:/Users/farha/OneDrive/Documents/A-PPTI23/CAWU4/ML/ASSIGNMENT/smart_inventory_system/data/processed/multimodal_catalog_clean.csv) (**`1.852` baris × `17` kategori bersih**).
+   - Output audit lokal tersimpan ke [`data/processed/multimodal_catalog_clean.csv`](file:///c:/Users/farha/OneDrive/Documents/A-PPTI23/CAWU4/ML/ASSIGNMENT/smart_inventory_system/data/processed/multimodal_catalog_clean.csv) (**`1.852` baris × `17` kategori bersih**).
+6. **Penyelarasan Skala Penuh Pipeline CLIP + SVM Visual 512 (`feat/preprocessing-svm`):** *📍 Bagian 8 (Cell 20–21)*
+   - **Filter Foto Penuh (`prepare_full_46k_catalog.py`):** `46.229` data mentah → **`42.000` produk bergambar valid (`90,85%`)** pada `17` kategori bersih (`catalog_visual_embeddings_42000.npy`).
+   - **Fine-Tuning CLIP (`train_clip_17cat.py`):** **`3.400` data seimbang** (`200` item × `17` kategori, *freeze* backbone `ViT-B/32`, latih *projection head*, 5 epoch, `lr=5e-5`).
+   - **Cleaning Embedding & Training SVM 512 (`train_svm_visual_512.py`):** Dari `42.000` vektor, membuang foto placeholder duplikat (*"No Image Available"*), outlier centroid, dan *low-alignment* (`align_scores <= 0.25`) → **`16.442` data bersih** (`manifest_clean_svm_16k.csv`), split terstratifikasi **80% Train (`13.153`) / 10% Val (`1.644`) / 10% Test (`1.645`)**.
 
 ---
 
@@ -147,3 +151,4 @@ Untuk mendukung arsitektur multimodal di `noel/model-clip-svm`, dilakukan tahap 
 | Bukti visual grid foto berdampingan + Heatmap kemiripan $21 \times 21$ + Top confusion pairs | **5. Pembuktian Empiris Tumpang Tindih 21 Kategori** | Cell 11–14 |
 | Merging `21 → 17` kategori bersih (`clean_category`) & kenaikan CV `+5,13%` | **6. Pembersihan & Penggabungan Kategori** | Cell 15–17 |
 | Ekspor `multimodal_catalog_clean.csv` (`1.852 × 17` kategori) | **7. Ekspor Katalog Multimodal Valid** | Cell 18–19 |
+| Penyelarasan skala penuh CLIP+SVM (`46.229 → 42.000 → 16.442` & `3.400`) + grafik funnel | **8. Penyelarasan Skala Penuh CLIP+SVM** | Cell 20–21 |
